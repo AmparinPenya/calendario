@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Mi Calendario</title>
+  <style>
+    /* ── Variables de color ── */
+    :root {
+      --bg-main:       #1c1c1c;
+      --bg-card:       #252525;
+      --bg-surface:    #2e2e2e;
+      --bg-input:      #2a2a2a;
+      --accent:        #9b7fd4;
+      --accent2:       #c97fb5;
+      --accent-hover:  #7d5fb8;
+      --text-primary:  #e0e0e0;
+      --text-sec:      #a0a0a0;
+      --text-muted:    #666666;
+      --green:         #5aad82;
+      --orange:        #d4935a;
+      --red:           #c96060;
+      --blue:          #5a9dc9;
+      --radius:        10px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg-main);
+      color: var(--text-primary);
+      font-family: 'Segoe UI', sans-serif;
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    header {
+      background: var(--bg-card);
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #333;
+    }
+    header h1 { font-size: 1.3rem; color: var(--accent); }
+    #sync-status {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    #sync-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--text-muted);
+    }
+    #sync-dot.ok  { background: var(--green); }
+    #sync-dot.err { background: var(--red); }
+    #sync-dot.loading { background: var(--orange); animation: pulse 1s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    /* ── Layout ── */
+    .container {
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      gap: 0;
+      height: calc(100vh - 57px);
+    }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      background: var(--bg-card);
+      border-right: 1px solid #333;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Mini calendario */
+    .mini-cal {
+      padding: 16px;
+      border-bottom: 1px solid #333;
+    }
+    .mini-cal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .mini-cal-header span { font-weight: 600; font-size: 0.95rem; }
+    .mini-cal-header button {
+      background: none; border: none; color: var(--text-sec);
+      cursor: pointer; font-size: 1.1rem; padding: 2px 6px;
+      border-radius: 4px;
+    }
+    .mini-cal-header button:hover { background: var(--bg-surface); }
+    .mini-cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 2px;
+      text-align: center;
+      font-size: 0.78rem;
+    }
+    .mini-cal-grid .day-name {
+      color: var(--text-muted);
+      padding: 4px 0;
+      font-weight: 600;
+    }
+    .mini-cal-grid .day {
+      padding: 5px 2px;
+      border-radius: 6px;
+      cursor: pointer;
+      color: var(--text-sec);
+      transition: background 0.15s;
+    }
+    .mini-cal-grid .day:hover { background: var(--bg-surface); color: var(--text-primary); }
+    .mini-cal-grid .day.today { background: var(--accent); color: #fff; font-weight: 700; }
+    .mini-cal-grid .day.selected { background: var(--accent-hover); color: #fff; }
+    .mini-cal-grid .day.has-event::after {
+      content: '•';
+      display: block;
+      font-size: 0.5rem;
+      color: var(--accent2);
+      margin-top: -4px;
+    }
+    .mini-cal-grid .day.other-month { color: var(--text-muted); }
+
+    /* Lista de próximos eventos */
+    .upcoming {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 16px;
+    }
+    .upcoming h3 {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 10px;
+    }
+    .upcoming-item {
+      background: var(--bg-surface);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      border-left: 3px solid var(--accent);
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .upcoming-item:hover { background: #363636; }
+    .upcoming-item.tipo-tarea { border-color: var(--blue); }
+    .upcoming-item.tipo-recordatorio { border-color: var(--accent2); }
+    .upcoming-item .ev-title { font-size: 0.88rem; font-weight: 600; }
+    .upcoming-item .ev-date  { font-size: 0.75rem; color: var(--text-muted); margin-top: 3px; }
+    .upcoming-item .ev-tag   { font-size: 0.7rem; display: inline-block; margin-top: 4px; padding: 1px 6px; border-radius: 4px; }
+    .tag-evento      { background: #3a2f5a; color: var(--accent); }
+    .tag-tarea       { background: #1e3a4a; color: var(--blue); }
+    .tag-recordatorio{ background: #4a2a3a; color: var(--accent2); }
+
+    /* ── Main ── */
+    .main {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Toolbar */
+    .toolbar {
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid #333;
+      background: var(--bg-card);
+      flex-wrap: wrap;
+    }
+    .toolbar .selected-date-label {
+      font-size: 1rem;
+      font-weight: 600;
+      flex: 1;
+      color: var(--text-primary);
+    }
+    .btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: var(--radius);
+      padding: 8px 16px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 600;
+      transition: background 0.15s;
+    }
+    .btn:hover { background: var(--accent-hover); }
+    .btn.secondary {
+      background: var(--bg-surface);
+      color: var(--text-sec);
+    }
+    .btn.secondary:hover { background: #3a3a3a; color: var(--text-primary); }
+    .btn.danger { background: var(--red); }
+    .btn.danger:hover { background: #a84040; }
+
+    /* Lista de eventos del día */
+    .day-events {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+    }
+    .day-events h2 {
+      font-size: 1rem;
+      color: var(--text-sec);
+      margin-bottom: 16px;
+      font-weight: 400;
+    }
+    .event-card {
+      background: var(--bg-card);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      margin-bottom: 10px;
+      border-left: 4px solid var(--accent);
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .event-card:hover { background: #2d2d2d; }
+    .event-card.tipo-tarea { border-color: var(--blue); }
+    .event-card.tipo-recordatorio { border-color: var(--accent2); }
+    .event-card.completado { opacity: 0.45; }
+    .event-card .ev-info { flex: 1; }
+    .event-card .ev-title { font-size: 0.95rem; font-weight: 600; }
+    .event-card .ev-desc  { font-size: 0.82rem; color: var(--text-sec); margin-top: 4px; }
+    .event-card .ev-meta  { font-size: 0.75rem; color: var(--text-muted); margin-top: 6px; display: flex; gap: 10px; flex-wrap: wrap; }
+    .event-card .ev-actions { display: flex; gap: 6px; align-items: center; }
+    .icon-btn {
+      background: none; border: none; cursor: pointer;
+      color: var(--text-muted); font-size: 1rem; padding: 4px;
+      border-radius: 4px; transition: color 0.15s, background 0.15s;
+    }
+    .icon-btn:hover { color: var(--text-primary); background: var(--bg-surface); }
+    .icon-btn.check:hover { color: var(--green); }
+    .icon-btn.del:hover   { color: var(--red); }
+
+    .empty-day {
+      text-align: center;
+      color: var(--text-muted);
+      margin-top: 60px;
+      font-size: 0.9rem;
+    }
+    .empty-day .emoji { font-size: 2.5rem; margin-bottom: 10px; }
+
+    /* ── Modal ── */
+    .modal-overlay {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.6);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: var(--bg-card);
+      border-radius: 14px;
+      padding: 24px;
+      width: 480px;
+      max-width: 95vw;
+      max-height: 90vh;
+      overflow-y: auto;
+      border: 1px solid #3a3a3a;
+    }
+    .modal h2 { font-size: 1.1rem; margin-bottom: 18px; color: var(--accent); }
+    .form-group { margin-bottom: 14px; }
+    .form-group label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--text-sec);
+      margin-bottom: 5px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .form-group input,
+    .form-group select,
+    .form-group textarea {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid #3a3a3a;
+      border-radius: var(--radius);
+      padding: 9px 12px;
+      color: var(--text-primary);
+      font-size: 0.88rem;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    .form-group input:focus,
+    .form-group select:focus,
+    .form-group textarea:focus { border-color: var(--accent); }
+    .form-group textarea { resize: vertical; min-height: 70px; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+
+    /* Repetición personalizada */
+    #repet-custom { display: none; }
+    #repet-custom.visible { display: block; }
+    .repet-custom-row {
+      display: flex; align-items: center; gap: 8px;
+      background: var(--bg-surface);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+    }
+    .repet-custom-row input[type=number] {
+      width: 70px;
+    }
+
+    /* Config panel */
+    #config-panel {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.7);
+      z-index: 200;
+      align-items: center;
+      justify-content: center;
+    }
+    #config-panel.open { display: flex; }
+    .config-box {
+      background: var(--bg-card);
+      border-radius: 14px;
+      padding: 24px;
+      width: 480px;
+      max-width: 95vw;
+      border: 1px solid #3a3a3a;
+    }
+    .config-box h2 { color: var(--accent); margin-bottom: 16px; }
+    .config-box p { font-size: 0.82rem; color: var(--text-sec); margin-bottom: 14px; line-height: 1.5; }
+
+    /* Toast */
+    #toast {
+      position: fixed; bottom: 24px; right: 24px;
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      border-radius: var(--radius);
+      padding: 12px 18px;
+      font-size: 0.85rem;
+      border-left: 3px solid var(--accent);
+      opacity: 0;
+      transition: opacity 0.3s;
+      z-index: 999;
+      max-width: 300px;
+    }
+    #toast.show { opacity: 1; }
+    #toast.err { border-color: var(--red); }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #444; border-radius: 3px; }
+
+    /* Responsive */
+    @media (max-width: 700px) {
+      .container { grid-template-columns: 1fr; }
+      .sidebar { height: auto; border-right: none; border-bottom: 1px solid #333; }
+      .upcoming { max-height: 180px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── HEADER ── -->
+<header>
+  <h1>📅 Mi Calendario</h1>
+  <div style="display:flex;gap:12px;align-items:center;">
+    <div id="sync-status">
+      <div id="sync-dot"></div>
+      <span id="sync-text">Conectando…</span>
+    </div>
+    <button class="btn secondary" style="padding:6px 12px;font-size:0.8rem;" onclick="openConfig()">⚙ Config</button>
+  </div>
+</header>
+
+<!-- ── LAYOUT ── -->
+<div class="container">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="mini-cal">
+      <div class="mini-cal-header">
+        <button onclick="changeMonth(-1)">‹</button>
+        <span id="mini-cal-title"></span>
+        <button onclick="changeMonth(1)">›</button>
+      </div>
+      <div class="mini-cal-grid" id="mini-cal-grid"></div>
+    </div>
+    <div class="upcoming">
+      <h3>Próximos eventos</h3>
+      <div id="upcoming-list"></div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+    <div class="toolbar">
+      <span class="selected-date-label" id="selected-date-label">Hoy</span>
+      <button class="btn secondary" onclick="goToday()">Hoy</button>
+      <button class="btn" onclick="openModal()">+ Nuevo</button>
+    </div>
+    <div class="day-events" id="day-events"></div>
+  </main>
+</div>
+
+<!-- ── MODAL NUEVO/EDITAR EVENTO ── -->
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal">
+    <h2 id="modal-title">Nuevo evento</h2>
+    <div class="form-group">
+      <label>Título *</label>
+      <input type="text" id="f-titulo" placeholder="Ej: Reunión con médico" />
+    </div>
+    <div class="form-group">
+      <label>Descripción</label>
+      <textarea id="f-desc" placeholder="Notas opcionales…"></textarea>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Tipo</label>
+        <select id="f-tipo">
+          <option value="evento">📌 Evento</option>
+          <option value="tarea">✅ Tarea</option>
+          <option value="recordatorio">🔔 Recordatorio</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Fecha *</label>
+        <input type="date" id="f-fecha" />
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Hora (opcional)</label>
+        <input type="time" id="f-hora" />
+      </div>
+      <div class="form-group">
+        <label>Aviso anticipado</label>
+        <select id="f-aviso">
+          <option value="0">Sin aviso</option>
+          <option value="15">15 minutos antes</option>
+          <option value="30">30 minutos antes</option>
+          <option value="60" selected>1 hora antes</option>
+          <option value="120">2 horas antes</option>
+          <option value="1440">1 día antes</option>
+          <option value="2880">2 días antes</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Repetición</label>
+      <select id="f-repet" onchange="onRepetChange()">
+        <option value="ninguna">Sin repetición</option>
+        <option value="diaria">Diaria</option>
+        <option value="semanal">Semanal</option>
+        <option value="mensual">Mensual</option>
+        <option value="anual">Anual</option>
+        <option value="personalizada">Personalizada…</option>
+      </select>
+    </div>
+    <div id="repet-custom" class="form-group">
+      <label>Cada cuánto</label>
+      <div class="repet-custom-row">
+        <span style="color:var(--text-sec);font-size:.85rem;">Cada</span>
+        <input type="number" id="f-repet-n" value="2" min="1" max="365" />
+        <select id="f-repet-unit">
+          <option value="dias">días</option>
+          <option value="semanas">semanas</option>
+          <option value="meses">meses</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn secondary" onclick="closeModal()">Cancelar</button>
+      <button class="btn" onclick="saveEvent()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── PANEL DE CONFIGURACIÓN ── -->
+<div id="config-panel">
+  <div class="config-box">
+    <h2>⚙ Configuración</h2>
+    <p>Para conectar con Google Sheets necesitas el ID de tu hoja y tu API Key de servicio (el contenido del archivo .json que descargaste).</p>
+    <div class="form-group">
+      <label>ID de la hoja de Google Sheets</label>
+      <input type="text" id="cfg-sheet-id" placeholder="1ptkMij5BhmKjsDRx…" />
+    </div>
+    <div class="form-group">
+      <label>Credenciales JSON (contenido completo del archivo .json)</label>
+      <textarea id="cfg-credentials" style="min-height:100px;font-size:0.75rem;font-family:monospace;" placeholder='{"type":"service_account","project_id":"..."}'></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn secondary" onclick="closeConfig()">Cancelar</button>
+      <button class="btn" onclick="saveConfig()">Guardar y conectar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── TOAST ── -->
+<div id="toast"></div>
+
+<script>
+// ════════════════════════════════════════════════
+//  CONFIGURACIÓN
+// ════════════════════════════════════════════════
+const SHEET_ID_DEFAULT   = '1ptkMij5BhmKjsDRxFs97xi8ezunyk0XW9cb2V6E3u6M';
+const SCOPES             = 'https://www.googleapis.com/auth/spreadsheets';
+const SHEET_NAME         = 'Eventos';   // nombre de la pestaña
+const HEADER_ROW         = ['id','titulo','descripcion','tipo','fecha','hora','aviso_min','repeticion','repet_n','repet_unit','completado','fecha_creacion'];
+
+// ════════════════════════════════════════════════
+//  ESTADO GLOBAL
+// ════════════════════════════════════════════════
+let eventos       = [];   // array de objetos evento
+let selectedDate  = new Date();
+let viewMonth     = new Date();
+let editingId     = null; // id del evento en edición (null = nuevo)
+let accessToken   = null;
+let credentials   = null;
+let sheetId       = null;
+
+// ════════════════════════════════════════════════
+//  UTILIDADES
+// ════════════════════════════════════════════════
+function pad(n){ return String(n).padStart(2,'0'); }
+function dateStr(d){ return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
+function today(){ return dateStr(new Date()); }
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+
+function toast(msg, isErr=false){
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'show' + (isErr?' err':'');
+  setTimeout(()=>{ el.className=''; }, 3000);
+}
+
+function setSyncStatus(state, text){
+  document.getElementById('sync-dot').className = state;
+  document.getElementById('sync-text').textContent = text;
+}
+
+// ════════════════════════════════════════════════
+//  CONFIG PANEL
+// ════════════════════════════════════════════════
+function openConfig(){
+  document.getElementById('cfg-sheet-id').value     = localStorage.getItem('cal_sheet_id') || SHEET_ID_DEFAULT;
+  document.getElementById('cfg-credentials').value  = localStorage.getItem('cal_credentials') || '';
+  document.getElementById('config-panel').classList.add('open');
+}
+function closeConfig(){ document.getElementById('config-panel').classList.remove('open'); }
+
+function saveConfig(){
+  const sid  = document.getElementById('cfg-sheet-id').value.trim();
+  const cred = document.getElementById('cfg-credentials').value.trim();
+  if(!sid || !cred){ toast('Rellena ambos campos', true); return; }
+  try { JSON.parse(cred); } catch(e){ toast('El JSON de credenciales no es válido', true); return; }
+  localStorage.setItem('cal_sheet_id', sid);
+  localStorage.setItem('cal_credentials', cred);
+  closeConfig();
+  init();
+}
+
+// ════════════════════════════════════════════════
+//  AUTENTICACIÓN — JWT + OAuth2 para Service Account
+// ════════════════════════════════════════════════
+
+// Convierte base64url a ArrayBuffer
+function base64urlToBuffer(b64){
+  const b64std = b64.replace(/-/g,'+').replace(/_/g,'/');
+  const bin    = atob(b64std);
+  return Uint8Array.from(bin, c=>c.charCodeAt(0));
+}
+
+// Codifica objeto a base64url
+function toBase64url(obj){
+  const json = JSON.stringify(obj);
+  return btoa(unescape(encodeURIComponent(json))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
+}
+
+// Firma el JWT con la clave privada de la cuenta de servicio
+async function signJWT(header, payload, privateKeyPEM){
+  const enc  = new TextEncoder();
+  const data = enc.encode(`${toBase64url(header)}.${toBase64url(payload)}`);
+
+  // Limpia la clave PEM
+  const pemClean = privateKeyPEM
+    .replace('-----BEGIN PRIVATE KEY-----','')
+    .replace('-----END PRIVATE KEY-----','')
+    .replace(/\s/g,'');
+  const keyBuf = base64urlToBuffer(pemClean);
+
+  const key = await crypto.subtle.importKey(
+    'pkcs8', keyBuf,
+    { name:'RSASSA-PKCS1-v1_5', hash:'SHA-256' },
+    false, ['sign']
+  );
+  const sig    = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, data);
+  const sigB64 = btoa(String.fromCharCode(...new Uint8Array(sig)))
+    .replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
+
+  return `${toBase64url(header)}.${toBase64url(payload)}.${sigB64}`;
+}
+
+async function getAccessToken(){
+  if(!credentials){ throw new Error('Sin credenciales'); }
+  const now = Math.floor(Date.now()/1000);
+  const header  = { alg:'RS256', typ:'JWT' };
+  const payload = {
+    iss: credentials.client_email,
+    scope: SCOPES,
+    aud: 'https://oauth2.googleapis.com/token',
+    iat: now,
+    exp: now + 3600
+  };
+  const jwt = await signJWT(header, payload, credentials.private_key);
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method:'POST',
+    headers:{'Content-Type':'application/x-www-form-urlencoded'},
+    body:`grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=${jwt}`
+  });
+  const data = await res.json();
+  if(!data.access_token) throw new Error(data.error_description || 'Token fallido');
+  return data.access_token;
+}
+
+// ════════════════════════════════════════════════
+//  SHEETS API
+// ════════════════════════════════════════════════
+async function sheetsGet(range){
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(range)}`;
+  const res  = await fetch(url, { headers:{ Authorization:`Bearer ${accessToken}` } });
+  return res.json();
+}
+
+async function sheetsUpdate(range, values){
+  const url  = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(range)}?valueInputOption=RAW`;
+  const res  = await fetch(url, {
+    method: 'PUT',
+    headers:{ Authorization:`Bearer ${accessToken}`, 'Content-Type':'application/json' },
+    body: JSON.stringify({ values })
+  });
+  return res.json();
+}
+
+async function sheetsAppend(values){
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(SHEET_NAME)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`;
+  const res  = await fetch(url, {
+    method: 'POST',
+    headers:{ Authorization:`Bearer ${accessToken}`, 'Content-Type':'application/json' },
+    body: JSON.stringify({ values })
+  });
+  return res.json();
+}
+
+// Asegura que la hoja "Eventos" exista con cabeceras
+async function ensureSheet(){
+  // 1. Obtener metadatos de la spreadsheet
+  const metaUrl = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}`;
+  const metaRes = await fetch(metaUrl, { headers:{ Authorization:`Bearer ${accessToken}` } });
+  const meta    = await metaRes.json();
+  const sheets  = meta.sheets || [];
+  const exists  = sheets.some(s => s.properties.title === SHEET_NAME);
+
+  if(!exists){
+    // Crear la hoja
+    await fetch(`${metaUrl}:batchUpdate`, {
+      method:'POST',
+      headers:{ Authorization:`Bearer ${accessToken}`, 'Content-Type':'application/json' },
+      body: JSON.stringify({ requests:[{ addSheet:{ properties:{ title: SHEET_NAME } } }] })
+    });
+    // Escribir cabeceras
+    await sheetsUpdate(`${SHEET_NAME}!A1`, [HEADER_ROW]);
+  }
+}
+
+// ════════════════════════════════════════════════
+//  CARGA Y GUARDADO DE EVENTOS
+// ════════════════════════════════════════════════
+async function loadEventos(){
+  const data = await sheetsGet(`${SHEET_NAME}!A:L`);
+  const rows  = data.values || [];
+  if(rows.length <= 1){ eventos = []; return; } // solo cabecera o vacío
+  eventos = rows.slice(1).map(r => ({
+    id:           r[0]  || '',
+    titulo:       r[1]  || '',
+    descripcion:  r[2]  || '',
+    tipo:         r[3]  || 'evento',
+    fecha:        r[4]  || '',
+    hora:         r[5]  || '',
+    aviso_min:    parseInt(r[6]) || 0,
+    repeticion:   r[7]  || 'ninguna',
+    repet_n:      parseInt(r[8]) || 1,
+    repet_unit:   r[9]  || 'dias',
+    completado:   r[10] === 'true',
+    fecha_creacion: r[11] || ''
+  })).filter(e => e.id);
+}
+
+async function saveEvento(ev){
+  // Busca la fila del evento por id
+  const data = await sheetsGet(`${SHEET_NAME}!A:A`);
+  const rows  = data.values || [];
+  let rowIndex = -1;
+  for(let i=1; i<rows.length; i++){
+    if(rows[i][0] === ev.id){ rowIndex = i+1; break; } // +1 por base 1 de Sheets
+  }
+  const rowData = [[ ev.id, ev.titulo, ev.descripcion, ev.tipo, ev.fecha, ev.hora,
+                     ev.aviso_min, ev.repeticion, ev.repet_n, ev.repet_unit,
+                     ev.completado.toString(), ev.fecha_creacion ]];
+  if(rowIndex === -1){
+    // Evento nuevo → append
+    await sheetsAppend(rowData);
+  } else {
+    // Evento existente → actualizar fila
+    await sheetsUpdate(`${SHEET_NAME}!A${rowIndex}:L${rowIndex}`, rowData);
+  }
+}
+
+async function deleteEvento(id){
+  const data = await sheetsGet(`${SHEET_NAME}!A:A`);
+  const rows  = data.values || [];
+  let rowIndex = -1;
+  for(let i=1; i<rows.length; i++){
+    if(rows[i][0] === id){ rowIndex = i+1; break; }
+  }
+  if(rowIndex === -1) return;
+  // Borrar la fila (rellenamos con vacíos y luego hacemos delete real)
+  const metaUrl = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}`;
+  // Necesitamos el sheetId numérico
+  const metaRes = await fetch(metaUrl, { headers:{ Authorization:`Bearer ${accessToken}` } });
+  const meta    = await metaRes.json();
+  const sheetObj = meta.sheets.find(s => s.properties.title === SHEET_NAME);
+  const numId    = sheetObj.properties.sheetId;
+
+  await fetch(`${metaUrl}:batchUpdate`, {
+    method:'POST',
+    headers:{ Authorization:`Bearer ${accessToken}`, 'Content-Type':'application/json' },
+    body: JSON.stringify({ requests:[{
+      deleteDimension:{
+        range:{ sheetId: numId, dimension:'ROWS', startIndex: rowIndex-1, endIndex: rowIndex }
+      }
+    }]})
+  });
+}
+
+// ════════════════════════════════════════════════
+//  REPETICIONES — calcular si un evento cae en una fecha
+// ════════════════════════════════════════════════
+function eventoEnFecha(ev, fechaStr){
+  if(!ev.fecha) return false;
+  // Fecha base del evento
+  const base = new Date(ev.fecha + 'T00:00:00');
+  const obj  = new Date(fechaStr + 'T00:00:00');
+  const diffMs = obj - base;
+  const diffD  = Math.round(diffMs / 86400000); // días de diferencia
+
+  if(diffD < 0) return false; // antes de la fecha base, imposible
+
+  switch(ev.repeticion){
+    case 'ninguna':     return diffD === 0;
+    case 'diaria':      return diffD >= 0;
+    case 'semanal':     return diffD % 7 === 0;
+    case 'mensual': {
+      return obj.getDate() === base.getDate();
+    }
+    case 'anual': {
+      return obj.getDate() === base.getDate() && obj.getMonth() === base.getMonth();
+    }
+    case 'personalizada': {
+      const n = ev.repet_n || 1;
+      const unit = ev.repet_unit || 'dias';
+      if(unit === 'dias')    return diffD % n === 0;
+      if(unit === 'semanas') return diffD % (n*7) === 0;
+      if(unit === 'meses'){
+        // Mismo día del mes, cada n meses
+        if(obj.getDate() !== base.getDate()) return false;
+        const mDiff = (obj.getFullYear()-base.getFullYear())*12 + (obj.getMonth()-base.getMonth());
+        return mDiff >= 0 && mDiff % n === 0;
+      }
+      return false;
+    }
+    default: return false;
+  }
+}
+
+function eventosDelDia(fechaStr){
+  return eventos.filter(ev => eventoEnFecha(ev, fechaStr));
+}
+
+function eventosProximos(dias=7){
+  const resultado = [];
+  for(let i=0; i<=dias; i++){
+    const d = new Date(); d.setDate(d.getDate()+i);
+    const fs = dateStr(d);
+    eventosDelDia(fs).forEach(ev => {
+      if(!resultado.find(x=>x._key===(ev.id+fs)))
+        resultado.push({ ...ev, _key: ev.id+fs, _fecha: fs });
+    });
+  }
+  return resultado.sort((a,b)=>a._fecha.localeCompare(b._fecha));
+}
+
+// ════════════════════════════════════════════════
+//  RENDER
+// ════════════════════════════════════════════════
+const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio',
+               'Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const DIAS_SEM = ['L','M','X','J','V','S','D'];
+
+function renderMiniCal(){
+  const y = viewMonth.getFullYear();
+  const m = viewMonth.getMonth();
+  document.getElementById('mini-cal-title').textContent = `${MESES[m]} ${y}`;
+  const grid = document.getElementById('mini-cal-grid');
+  grid.innerHTML = '';
+
+  // Cabecera días
+  DIAS_SEM.forEach(d => {
+    const el = document.createElement('div');
+    el.className = 'day-name';
+    el.textContent = d;
+    grid.appendChild(el);
+  });
+
+  // Primer día del mes (lunes=0)
+  const firstDay = new Date(y, m, 1);
+  let startDow = firstDay.getDay(); // 0=dom
+  startDow = (startDow === 0) ? 6 : startDow - 1; // ajustar a lunes=0
+
+  // Días del mes anterior
+  for(let i=0; i<startDow; i++){
+    const d2 = new Date(y, m, 1-startDow+i);
+    const el = document.createElement('div');
+    el.className = 'day other-month';
+    el.textContent = d2.getDate();
+    el.onclick = ()=>selectDate(d2);
+    grid.appendChild(el);
+  }
+
+  // Días del mes
+  const daysInMonth = new Date(y, m+1, 0).getDate();
+  const todayStr = today();
+  const selStr   = dateStr(selectedDate);
+  for(let d=1; d<=daysInMonth; d++){
+    const date  = new Date(y, m, d);
+    const dStr  = dateStr(date);
+    const el    = document.createElement('div');
+    el.className = 'day';
+    el.textContent = d;
+    if(dStr === todayStr)  el.classList.add('today');
+    if(dStr === selStr)    el.classList.add('selected');
+    if(eventosDelDia(dStr).length > 0) el.classList.add('has-event');
+    el.onclick = ()=>selectDate(date);
+    grid.appendChild(el);
+  }
+}
+
+function renderDayEvents(){
+  const fechaStr = dateStr(selectedDate);
+  const label    = document.getElementById('selected-date-label');
+  const todayStr = today();
+
+  if(fechaStr === todayStr){
+    label.textContent = 'Hoy — ' + selectedDate.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'});
+  } else {
+    label.textContent = selectedDate.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  }
+
+  const evs = eventosDelDia(fechaStr);
+  // Ordenar por hora
+  evs.sort((a,b)=>{
+    if(!a.hora && !b.hora) return 0;
+    if(!a.hora) return 1;
+    if(!b.hora) return -1;
+    return a.hora.localeCompare(b.hora);
+  });
+
+  const container = document.getElementById('day-events');
+  if(evs.length === 0){
+    container.innerHTML = `
+      <div class="empty-day">
+        <div class="emoji">📭</div>
+        <div>No hay eventos para este día</div>
+        <div style="margin-top:8px;font-size:.8rem;">Pulsa <strong>+ Nuevo</strong> para añadir uno</div>
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = '';
+  evs.forEach(ev => {
+    const card = document.createElement('div');
+    card.className = `event-card tipo-${ev.tipo}${ev.completado?' completado':''}`;
+    card.innerHTML = `
+      <div class="ev-info">
+        <div class="ev-title">${ev.titulo}</div>
+        ${ev.descripcion ? `<div class="ev-desc">${ev.descripcion}</div>` : ''}
+        <div class="ev-meta">
+          ${ev.hora ? `<span>🕐 ${ev.hora}</span>` : ''}
+          ${ev.repeticion !== 'ninguna' ? `<span>🔁 ${labelRepeticion(ev)}</span>` : ''}
+          ${ev.aviso_min > 0 ? `<span>🔔 ${labelAviso(ev.aviso_min)}</span>` : ''}
+        </div>
+      </div>
+      <div class="ev-actions">
+        ${ev.tipo==='tarea' ? `<button class="icon-btn check" title="Marcar completada" onclick="toggleComplete('${ev.id}',event)">
+          ${ev.completado ? '✅' : '⬜'}
+        </button>` : ''}
+        <button class="icon-btn" title="Editar" onclick="editEvent('${ev.id}',event)">✏️</button>
+        <button class="icon-btn del" title="Eliminar" onclick="confirmDelete('${ev.id}',event)">🗑️</button>
+      </div>`;
+    container.appendChild(card);
+  });
+}
+
+function renderUpcoming(){
+  const list = document.getElementById('upcoming-list');
+  const proximos = eventosProximos(14);
+  if(proximos.length === 0){
+    list.innerHTML = '<div style="color:var(--text-muted);font-size:.82rem;">Nada en los próximos 14 días</div>';
+    return;
+  }
+  list.innerHTML = '';
+  proximos.slice(0,10).forEach(ev => {
+    const d = new Date(ev._fecha + 'T00:00:00');
+    const esHoy = ev._fecha === today();
+    const item = document.createElement('div');
+    item.className = `upcoming-item tipo-${ev.tipo}`;
+    item.innerHTML = `
+      <div class="ev-title">${ev.titulo}</div>
+      <div class="ev-date">${esHoy ? 'Hoy' : d.toLocaleDateString('es-ES',{weekday:'short',day:'numeric',month:'short'})}${ev.hora ? ' · '+ev.hora : ''}</div>
+      <span class="ev-tag tag-${ev.tipo}">${ev.tipo}</span>`;
+    item.onclick = ()=>{ selectedDate = d; renderAll(); };
+    list.appendChild(item);
+  });
+}
+
+function labelRepeticion(ev){
+  switch(ev.repeticion){
+    case 'diaria':  return 'Diaria';
+    case 'semanal': return 'Semanal';
+    case 'mensual': return 'Mensual';
+    case 'anual':   return 'Anual';
+    case 'personalizada': return `Cada ${ev.repet_n} ${ev.repet_unit}`;
+    default: return '';
+  }
+}
+function labelAviso(min){
+  if(min < 60)   return `${min} min antes`;
+  if(min < 1440) return `${min/60}h antes`;
+  return `${min/1440} día(s) antes`;
+}
+
+function renderAll(){
+  renderMiniCal();
+  renderDayEvents();
+  renderUpcoming();
+}
+
+// ════════════════════════════════════════════════
+//  INTERACCIONES
+// ════════════════════════════════════════════════
+function selectDate(date){
+  selectedDate = date;
+  viewMonth = new Date(date.getFullYear(), date.getMonth(), 1);
+  renderAll();
+}
+
+function changeMonth(dir){
+  viewMonth.setMonth(viewMonth.getMonth() + dir);
+  renderMiniCal();
+}
+
+function goToday(){
+  selectedDate = new Date();
+  viewMonth    = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+  renderAll();
+}
+
+function onRepetChange(){
+  const val = document.getElementById('f-repet').value;
+  const box = document.getElementById('repet-custom');
+  box.classList.toggle('visible', val === 'personalizada');
+}
+
+// ── Modal ──
+function openModal(ev=null){
+  editingId = ev ? ev.id : null;
+  document.getElementById('modal-title').textContent = ev ? 'Editar evento' : 'Nuevo evento';
+  document.getElementById('f-titulo').value    = ev?.titulo      || '';
+  document.getElementById('f-desc').value      = ev?.descripcion || '';
+  document.getElementById('f-tipo').value      = ev?.tipo        || 'evento';
+  document.getElementById('f-fecha').value     = ev?.fecha       || dateStr(selectedDate);
+  document.getElementById('f-hora').value      = ev?.hora        || '';
+  document.getElementById('f-aviso').value     = ev?.aviso_min   != null ? ev.aviso_min : 60;
+  document.getElementById('f-repet').value     = ev?.repeticion  || 'ninguna';
+  document.getElementById('f-repet-n').value   = ev?.repet_n     || 2;
+  document.getElementById('f-repet-unit').value= ev?.repet_unit  || 'dias';
+  onRepetChange();
+  document.getElementById('modal-overlay').classList.add('open');
+  setTimeout(()=>document.getElementById('f-titulo').focus(), 100);
+}
+
+function closeModal(){
+  document.getElementById('modal-overlay').classList.remove('open');
+  editingId = null;
+}
+
+async function saveEvent(){
+  const titulo = document.getElementById('f-titulo').value.trim();
+  const fecha  = document.getElementById('f-fecha').value;
+  if(!titulo){ toast('El título es obligatorio', true); return; }
+  if(!fecha)  { toast('La fecha es obligatoria', true); return; }
+
+  const ev = {
+    id:           editingId || uid(),
+    titulo,
+    descripcion:  document.getElementById('f-desc').value.trim(),
+    tipo:         document.getElementById('f-tipo').value,
+    fecha,
+    hora:         document.getElementById('f-hora').value,
+    aviso_min:    parseInt(document.getElementById('f-aviso').value) || 0,
+    repeticion:   document.getElementById('f-repet').value,
+    repet_n:      parseInt(document.getElementById('f-repet-n').value) || 1,
+    repet_unit:   document.getElementById('f-repet-unit').value,
+    completado:   editingId ? (eventos.find(e=>e.id===editingId)?.completado || false) : false,
+    fecha_creacion: editingId ? (eventos.find(e=>e.id===editingId)?.fecha_creacion || new Date().toISOString()) : new Date().toISOString()
+  };
+
+  closeModal();
+  setSyncStatus('loading', 'Guardando…');
+
+  try {
+    await saveEvento(ev);
+    // Actualizar en memoria
+    const idx = eventos.findIndex(e=>e.id===ev.id);
+    if(idx >= 0) eventos[idx] = ev; else eventos.push(ev);
+    setSyncStatus('ok', 'Guardado');
+    toast(editingId ? 'Evento actualizado ✓' : 'Evento creado ✓');
+    renderAll();
+  } catch(e){
+    setSyncStatus('err', 'Error al guardar');
+    toast('Error al guardar: ' + e.message, true);
+  }
+}
+
+function editEvent(id, e){
+  e.stopPropagation();
+  const ev = eventos.find(x=>x.id===id);
+  if(ev) openModal(ev);
+}
+
+async function toggleComplete(id, e){
+  e.stopPropagation();
+  const ev = eventos.find(x=>x.id===id);
+  if(!ev) return;
+  ev.completado = !ev.completado;
+  setSyncStatus('loading','Guardando…');
+  try {
+    await saveEvento(ev);
+    setSyncStatus('ok','Guardado');
+    renderAll();
+  } catch(err){
+    setSyncStatus('err','Error');
+    toast('Error: '+err.message, true);
+  }
+}
+
+function confirmDelete(id, e){
+  e.stopPropagation();
+  const ev = eventos.find(x=>x.id===id);
+  if(!ev) return;
+  if(!confirm(`¿Eliminar "${ev.titulo}"?`)) return;
+  doDelete(id);
+}
+
+async function doDelete(id){
+  setSyncStatus('loading','Eliminando…');
+  try {
+    await deleteEvento(id);
+    eventos = eventos.filter(e=>e.id!==id);
+    setSyncStatus('ok','Listo');
+    toast('Evento eliminado');
+    renderAll();
+  } catch(err){
+    setSyncStatus('err','Error');
+    toast('Error: '+err.message, true);
+  }
+}
+
+// Cerrar modal con Escape
+document.addEventListener('keydown', e=>{
+  if(e.key==='Escape'){
+    closeModal();
+    closeConfig();
+  }
+});
+document.getElementById('modal-overlay').addEventListener('click', e=>{
+  if(e.target === document.getElementById('modal-overlay')) closeModal();
+});
+
+// ════════════════════════════════════════════════
+//  INIT
+// ════════════════════════════════════════════════
+async function init(){
+  setSyncStatus('loading','Conectando…');
+
+  const credStr = localStorage.getItem('cal_credentials');
+  sheetId       = localStorage.getItem('cal_sheet_id') || SHEET_ID_DEFAULT;
+
+  if(!credStr){
+    setSyncStatus('err','Sin configurar');
+    toast('Abre ⚙ Config para introducir tus credenciales', true);
+    renderAll();
+    return;
+  }
+
+  try {
+    credentials  = JSON.parse(credStr);
+    accessToken  = await getAccessToken();
+    setSyncStatus('loading','Preparando hoja…');
+    await ensureSheet();
+    setSyncStatus('loading','Cargando eventos…');
+    await loadEventos();
+    setSyncStatus('ok','Conectado ✓');
+    renderAll();
+  } catch(err){
+    setSyncStatus('err','Error de conexión');
+    toast('Error: ' + err.message, true);
+    renderAll();
+  }
+}
+
+// Render inicial sin datos (para que la UI no quede en blanco)
+renderAll();
+init();
+</script>
+</body>
+</html>
